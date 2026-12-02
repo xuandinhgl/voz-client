@@ -25,6 +25,7 @@ class VozThread {
     required this.url,
     this.prefix = '',
     this.pinned = false,
+    this.unread = false,
   });
 
   final String title;
@@ -34,6 +35,7 @@ class VozThread {
   final Uri url;
   final String prefix;
   final bool pinned;
+  final bool unread;
 }
 
 class VozPost {
@@ -42,14 +44,22 @@ class VozPost {
     required this.date,
     required this.number,
     required this.content,
+    this.postId,
+    this.myReactionId,
     this.avatarUrl,
+    this.reactionSummary = '',
+    this.reactionGlyphs = const [],
   });
 
   final String author;
   final String date;
   final String number;
   final String content;
+  final String? postId;
+  final int? myReactionId;
   final Uri? avatarUrl;
+  final String reactionSummary;
+  final List<String> reactionGlyphs;
 }
 
 class VozThreadPage {

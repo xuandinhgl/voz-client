@@ -38,3 +38,6 @@ on a real device; the public forum directory and thread-reading flow were
 verified on an Android emulator. HTML scraping can break if VOZ changes its
 page structure or anti-bot rules. For a durable release, request official API
 access/credentials from VOZ and move these operations behind a supported API.
+
+For architecture, implementation details, DOM selectors, and maintenance notes,
+see [docs/technical-overview.md](docs/technical-overview.md).

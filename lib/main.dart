@@ -7,7 +7,6 @@ import 'data/voz_web_repository.dart';
 import 'screens/alerts_page.dart';
 import 'screens/compose_page.dart';
 import 'screens/forum_page.dart';
-import 'screens/history_page.dart';
 import 'screens/home_page.dart';
 import 'screens/inbox_page.dart';
 import 'screens/login_page.dart';
@@ -37,7 +36,6 @@ class _VozClientAppState extends State<VozClientApp> {
   List<VozForum> _forums = [];
   int _selectedTab = 0;
   final Set<String> _pinned = {'33', '17'};
-  final List<VozThread> _readHistory = [];
 
   @override
   void initState() {
@@ -265,11 +263,6 @@ class _VozClientAppState extends State<VozClientApp> {
               _closeDrawer();
               _open(InboxPage(repository: _repository));
             }),
-            _drawerItem(Icons.history, 'Lịch sử đọc', () {
-              _closeDrawer();
-              _open(HistoryPage(
-                  threads: _readHistory, onOpenThread: _openThread));
-            }),
             const Divider(),
             _drawerItem(_signedIn ? Icons.logout : Icons.login,
                 _signedIn ? 'Đăng xuất' : 'Đăng nhập', () {
@@ -315,10 +308,6 @@ class _VozClientAppState extends State<VozClientApp> {
       onCompose: () => _compose(forum: forum)));
 
   void _openThread(VozThread thread) {
-    setState(() {
-      _readHistory.removeWhere((item) => item.url == thread.url);
-      _readHistory.insert(0, thread);
-    });
     _open(ThreadPage(
         repository: _repository, thread: thread, onLogin: _showLogin));
   }

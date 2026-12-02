@@ -29,6 +29,8 @@ class _ThreadPageState extends State<ThreadPage> {
   String? _error;
   bool _loading = true;
   bool _sending = false;
+  String? _reactingPostId;
+  Uri? _currentUri;
 
   bool get _hasPagination =>
       _totalPages > 1 || _previousPage != null || _nextPage != null;
@@ -61,6 +63,7 @@ class _ThreadPageState extends State<ThreadPage> {
       if (!mounted) return;
       setState(() {
         _posts = page.posts;
+        _currentUri = page.url;
         _currentPage = page.currentPage;
         _totalPages = page.totalPages;
         _pageLinks = page.pageLinks;
@@ -111,7 +114,13 @@ class _ThreadPageState extends State<ThreadPage> {
                             child: ListView(
                                 padding: const EdgeInsets.all(12),
                                 children: [
-                                  ..._posts.map((post) => PostCard(post: post)),
+                                  ..._posts.map((post) => PostCard(
+                                        post: post,
+                                        onLike: () => _react(post, 1),
+                                        onDislike: () => _react(post, 2),
+                                        reacting: post.postId != null &&
+                                            _reactingPostId == post.postId,
+                                      )),
                                 ]))),
                     if (_hasPagination)
                       Container(
@@ -189,6 +198,36 @@ class _ThreadPageState extends State<ThreadPage> {
       }
     } finally {
       if (mounted) setState(() => _sending = false);
+    }
+  }
+
+  Future<void> _react(VozPost post, int reactionId) async {
+    if (!widget.repository.hasSession) {
+      widget.onLogin();
+      return;
+    }
+    final postId = post.postId;
+    if (_reactingPostId != null) return;
+    if (postId == null) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+          content: Text('Không xác định được mã bài viết trên VOZ.')));
+      return;
+    }
+    setState(() => _reactingPostId = postId);
+    try {
+      await widget.repository.reactToPost(
+        threadUrl: _currentUri ?? widget.thread.url,
+        postId: postId,
+        reactionId: reactionId,
+      );
+      await _loadThread(pageUrl: _currentUri);
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(error.toString())));
+      }
+    } finally {
+      if (mounted) setState(() => _reactingPostId = null);
     }
   }
 }

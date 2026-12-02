@@ -236,6 +236,13 @@ class VozWebRepository {
         time: _clean(time),
         url: _uri(href),
         pinned: row.querySelector('.structItem-status--sticky') != null,
+        unread: row.classes.contains('is-unread') ||
+            (row.attributes['class'] ?? '')
+                .split(RegExp(r'\s+'))
+                .contains('is-unread') ||
+            titleLink.classes.contains('is-unread') ||
+            row.querySelector('.structItem-title.is-unread') != null ||
+            href.contains('/unread'),
       ));
     }
     final nextHref =
@@ -263,16 +270,41 @@ class VozWebRepository {
               .querySelector('.message-attribution-opposite a[href*="post-"]')
               ?.attributes['href'] ??
           '';
+      final postId =
+          RegExp(r'(?:js-)?post-(\d+)').firstMatch(post.id)?.group(1) ??
+              RegExp(r'(?:js-)?post-(\d+)').firstMatch(postHref)?.group(1);
       final postNumber = RegExp(r'#(\d+)').firstMatch(post.text)?.group(1) ??
           (posts.length + 1).toString();
       final avatar =
           post.querySelector('.message-avatar img')?.attributes['src'];
+      final reactionsBar = post.querySelector('.reactionsBar');
+      final reactionGlyphs = <String>{};
+      for (final reaction
+          in reactionsBar?.querySelectorAll('.reaction') ?? const <Element>[]) {
+        final reactionImage = reaction.querySelector('img');
+        final reactionLabel = _clean(reactionImage?.attributes['alt'] ??
+            reactionImage?.attributes['title'] ??
+            reaction.attributes['title'] ??
+            reaction.querySelector('.reaction-text')?.text ??
+            '');
+        reactionGlyphs.add(_reactionGlyph(reactionLabel, reaction.className));
+      }
+      if (reactionGlyphs.isEmpty && reactionsBar != null) {
+        reactionGlyphs.add(_reactionGlyph('', ''));
+      }
+      final reactionSummary = _clean(reactionsBar?.text ?? '')
+          .replaceFirst(RegExp(r'^Reactions\s*:\s*', caseSensitive: false), '');
+      final myReactionId = _currentReactionId(post);
       posts.add(VozPost(
         author: _clean(author),
         date: _clean(timeElement?.text ?? ''),
         number: '#$postNumber',
         content: content,
+        postId: postId,
+        myReactionId: myReactionId,
         avatarUrl: avatar == null ? null : _uri(avatar),
+        reactionSummary: reactionSummary,
+        reactionGlyphs: reactionGlyphs.toList(),
       ));
       // Avoid holding any markup-derived post URL in state; the page URL is enough.
       if (postHref.isNotEmpty) {}
@@ -511,6 +543,38 @@ class VozWebRepository {
     _throwFormError(result);
   }
 
+  Future<void> reactToPost({
+    required Uri threadUrl,
+    required String postId,
+    required int reactionId,
+  }) async {
+    _requireSession();
+    final page = await _request(threadUrl);
+    final document = _parse(page.body);
+    final post = document.querySelector('#post-$postId');
+    if (post == null) {
+      throw const VozWebException('Không tìm thấy bài viết để thả reaction.');
+    }
+    final token =
+        document.querySelector('input[name="_xfToken"]')?.attributes['value'] ??
+            '';
+    if (token.isEmpty) {
+      throw const VozWebException(
+          'Không lấy được mã bảo mật VOZ. Hãy tải lại chủ đề.');
+    }
+    final response = await _request(
+      _uri('/posts/$postId/react'),
+      method: 'POST',
+      fields: {
+        '_xfToken': token,
+        'content_type': 'post',
+        'content_id': postId,
+        'reaction_id': '$reactionId',
+      },
+    );
+    _throwFormError(_parse(response.body));
+  }
+
   Map<String, String> _formFields(Element form) {
     final fields = <String, String>{};
     for (final input in form.querySelectorAll('input[name]')) {
@@ -566,6 +630,71 @@ class VozWebRepository {
   }
 
   String _clean(String value) => value.replaceAll(RegExp(r'\s+'), ' ').trim();
+
+  int? _currentReactionId(Element post) {
+    final active = post.querySelector('.actionBar-action--reaction.is-active, '
+        '.actionBar-action--reaction[aria-pressed="true"], '
+        '.actionBar-action--reaction[aria-current="true"]');
+    if (active == null) return null;
+
+    final dataReactionId = int.tryParse(active.attributes['data-reaction-id'] ??
+        active.attributes['data-reaction'] ??
+        '');
+    if (dataReactionId == 1 || dataReactionId == 2) return dataReactionId;
+
+    final href = active.attributes['href'];
+    if (href != null) {
+      final reactionId = int.tryParse(
+          Uri.tryParse(href)?.queryParameters['reaction_id'] ?? '');
+      if (reactionId == 1 || reactionId == 2) return reactionId;
+    }
+
+    final value = _clean('${active.text} ${active.attributes['title'] ?? ''}')
+        .toLowerCase();
+    if (value.contains('dislike') ||
+        value.contains('unlike') ||
+        value.contains('gạch')) {
+      return 2;
+    }
+    if (value.contains('like') ||
+        value.contains('thích') ||
+        value.contains('ưng')) {
+      return 1;
+    }
+    return null;
+  }
+
+  String _reactionGlyph(String label, String classes) {
+    final value = label.toLowerCase();
+    if (value.contains('unlike') ||
+        value.contains('dislike') ||
+        value.contains('gạch')) {
+      return '👎';
+    }
+    if (value.contains('like') ||
+        value.contains('thích') ||
+        classes.contains('reaction--1')) {
+      return '👍';
+    }
+    if (classes.contains('reaction--2')) return '👎';
+    if (value.contains('love') || value.contains('yêu')) return '❤️';
+    if (value.contains('haha') ||
+        value.contains('laugh') ||
+        value.contains('cười')) {
+      return '😂';
+    }
+    if (value.contains('wow') || value.contains('ngạc nhiên')) return '😮';
+    if (value.contains('sad') || value.contains('buồn')) return '😢';
+    if (value.contains('angry') || value.contains('giận')) return '😡';
+    if (value.contains('party') ||
+        value.contains('celebrat') ||
+        value.contains('cheer') ||
+        value.contains('hooray') ||
+        value.contains('confetti')) {
+      return '🥳';
+    }
+    return label.isEmpty ? '👍' : label;
+  }
 }
 
 class _PageResponse {

@@ -112,6 +112,29 @@ class PostContent extends StatelessWidget {
     }
 
     if (node is! dom.Element) return;
+    if (node.classes.contains('reaction') ||
+        node.classes.any((name) => name.startsWith('reaction--'))) {
+      final image = node.querySelector('img');
+      final label = _clean(image?.attributes['alt'] ??
+          image?.attributes['title'] ??
+          node.attributes['title'] ??
+          node.querySelector('.reaction-text')?.text ??
+          '');
+      final imageSource =
+          image?.attributes['data-src'] ?? image?.attributes['src'] ?? '';
+      if (imageSource.isNotEmpty && !imageSource.startsWith('data:image/')) {
+        final resolved = _resolveUrl(imageSource);
+        parts.add(_ImagePart(
+          resolved.toString(),
+          inlineWidth: 24,
+          inlineHeight: 24,
+        ));
+      } else {
+        _appendText(parts, _reactionEmoji(label));
+      }
+      return;
+    }
+
     if (node.localName == 'blockquote' &&
         node.classes.contains('bbCodeBlock--quote')) {
       final title = node.querySelector('.bbCodeBlock-title')?.text ?? '';
@@ -236,6 +259,29 @@ class PostContent extends StatelessWidget {
   }
 
   String _clean(String value) => value.replaceAll(RegExp(r'\s+'), ' ').trim();
+
+  String _reactionEmoji(String label) {
+    final normalized = label.toLowerCase();
+    if (normalized.contains('dislike') || normalized.contains('gạch')) {
+      return '👎';
+    }
+    if (normalized.contains('like') || normalized.contains('thích')) {
+      return '👍';
+    }
+    if (normalized.contains('love') || normalized.contains('yêu')) return '❤️';
+    if (normalized.contains('haha') || normalized.contains('cười')) return '😂';
+    if (normalized.contains('wow') || normalized.contains('ngạc nhiên')) {
+      return '😮';
+    }
+    if (normalized.contains('sad') || normalized.contains('buồn')) return '😢';
+    if (normalized.contains('angry') || normalized.contains('giận')) {
+      return '😡';
+    }
+    if (normalized.contains('party') || normalized.contains('celebration')) {
+      return '🥳';
+    }
+    return label.isEmpty ? '👍' : label;
+  }
 
   void _appendText(List<_ContentPart> parts, String text) {
     if (text.isEmpty) return;
